@@ -13,6 +13,7 @@ import br.com.autoflow.ports.outbound.OrdemServicoRepositoryPort;
 import br.com.autoflow.domain.exception.RegraNegocioException;
 import br.com.autoflow.domain.exception.EntidadeNaoEncontradaException;
 import br.com.autoflow.adapters.outbound.observability.OrdemServicoLogContext;
+import br.com.autoflow.adapters.outbound.observability.OrdemServicoMetrics;
 
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
@@ -43,6 +44,7 @@ public class OrdemServicoUseCaseImpl implements AtualizarOrdemServicoUseCase,
     private final OrdemServicoRepositoryPort repository;
     private final OrdemServicoValidator validator;
     private final FuncionarioRepositoryPort funcionarioRepository;
+    private final OrdemServicoMetrics ordemServicoMetrics;
 
     @Override
     @Transactional(readOnly = true)
@@ -78,7 +80,9 @@ public class OrdemServicoUseCaseImpl implements AtualizarOrdemServicoUseCase,
         validator.validarCriacao(ordemServico, possuiAgendamento, carrosNoPatio);
         ocuparMecanicoSeNecessario(ordemServico.getIdFuncionario());
 
-        return repository.save(ordemServico);
+        OrdemServico criada = repository.save(ordemServico);
+        ordemServicoMetrics.ordemCriada();
+        return criada;
     }
 
     @Override
@@ -132,6 +136,7 @@ public class OrdemServicoUseCaseImpl implements AtualizarOrdemServicoUseCase,
     @Transactional
     public OrdemServico atualizarStatus(UUID idOS, StatusOS novoStatus, String observacao) {
         OrdemServico os = buscarPorId(idOS);
+        StatusOS statusAnterior = os.getStatusOS();
 
         validarRequisitosStatus(novoStatus, observacao, os);
         processarEstoqueSeNecessario(os, novoStatus);
@@ -139,7 +144,13 @@ public class OrdemServicoUseCaseImpl implements AtualizarOrdemServicoUseCase,
 
         liberarMecanicoSeFinalizada(os, novoStatus);
 
-        return repository.save(os);
+        OrdemServico atualizada = repository.save(os);
+        ordemServicoMetrics.statusAlterado(statusAnterior, novoStatus);
+        ordemServicoMetrics.registrarDuracaoConhecida(statusAnterior, atualizada);
+        if (novoStatus == StatusOS.CANCELADA) {
+            ordemServicoMetrics.ordemCancelada("solicitada_na_api");
+        }
+        return atualizada;
     }
 
     @Override
@@ -189,6 +200,8 @@ public class OrdemServicoUseCaseImpl implements AtualizarOrdemServicoUseCase,
                         "cancelamento_automatico_por_falta_de_aprovacao")) {
                     log.info("ordem_servico_status_alterada");
                 }
+                ordemServicoMetrics.statusAlterado(statusAntigo, os.getStatusOS());
+                ordemServicoMetrics.ordemCancelada("automatico_por_falta_de_aprovacao");
             }
         }
     }
@@ -212,6 +225,7 @@ public class OrdemServicoUseCaseImpl implements AtualizarOrdemServicoUseCase,
                         "abandono_tecnico_por_inatividade")) {
                     log.info("ordem_servico_status_alterada");
                 }
+                ordemServicoMetrics.statusAlterado(statusAntigo, os.getStatusOS());
             }
         }
     }
