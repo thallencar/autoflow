@@ -1,6 +1,5 @@
 package br.com.autoflow.application.usecase;
 
-import br.com.autoflow.adapters.outbound.persistence.mapper.OrdemServicoEntityMapper;
 import br.com.autoflow.application.validator.OrdemServicoValidator;
 import br.com.autoflow.domain.enums.StatusOS;
 import br.com.autoflow.domain.enums.StatusOrcamento;
@@ -13,6 +12,7 @@ import br.com.autoflow.ports.outbound.FuncionarioRepositoryPort;
 import br.com.autoflow.ports.outbound.OrdemServicoRepositoryPort;
 import br.com.autoflow.domain.exception.RegraNegocioException;
 import br.com.autoflow.domain.exception.EntidadeNaoEncontradaException;
+import br.com.autoflow.adapters.outbound.observability.OrdemServicoLogContext;
 
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
@@ -184,7 +184,11 @@ public class OrdemServicoUseCaseImpl implements AtualizarOrdemServicoUseCase,
                     liberarMecanico(os.getIdFuncionario());
                 }
                 repository.save(os);
-                log.info("ALERTA AGENDADO: A OS ID {} foi cancelada automaticamente por falta de aprovação.", os.getIdOs());
+                try (OrdemServicoLogContext ignored = OrdemServicoLogContext.forStatusChange(
+                        os.getIdOs(), statusAntigo, os.getStatusOS(),
+                        "cancelamento_automatico_por_falta_de_aprovacao")) {
+                    log.info("ordem_servico_status_alterada");
+                }
             }
         }
     }
@@ -203,7 +207,11 @@ public class OrdemServicoUseCaseImpl implements AtualizarOrdemServicoUseCase,
                     liberarMecanico(os.getIdFuncionario());
                 }
                 repository.save(os);
-                log.info("ALERTA AGENDADO: A OS ID {} foi marcada como abandonada tecnicamente.", os.getIdOs());
+                try (OrdemServicoLogContext ignored = OrdemServicoLogContext.forStatusChange(
+                        os.getIdOs(), statusAntigo, os.getStatusOS(),
+                        "abandono_tecnico_por_inatividade")) {
+                    log.info("ordem_servico_status_alterada");
+                }
             }
         }
     }
