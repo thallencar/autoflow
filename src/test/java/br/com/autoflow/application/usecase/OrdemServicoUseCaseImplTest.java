@@ -1,5 +1,6 @@
 package br.com.autoflow.application.usecase;
 
+import br.com.autoflow.adapters.outbound.observability.OrdemServicoMetrics;
 import br.com.autoflow.adapters.outbound.persistence.mapper.OrdemServicoEntityMapper;
 import br.com.autoflow.application.validator.OrdemServicoValidator;
 import br.com.autoflow.domain.enums.StatusOS;
@@ -46,6 +47,9 @@ class OrdemServicoUseCaseImplTest {
 
     @Mock
     private FuncionarioRepositoryPort funcionarioRepository;
+
+    @Mock
+    private OrdemServicoMetrics ordemServicoMetrics;
 
     @InjectMocks
     private OrdemServicoUseCaseImpl service;
@@ -350,6 +354,7 @@ class OrdemServicoUseCaseImplTest {
     @DisplayName("Deve processar cancelamentos automáticos via agendamento")
     void deveProcessarCancelamentosAutomaticos() {
         OrdemServico os = mock(OrdemServico.class);
+        when(os.getIdOs()).thenReturn(UUID.randomUUID());
         when(os.getStatusOS()).thenReturn(StatusOS.AGUARDANDO_APROVACAO);
 
         Page<OrdemServico> pagina = new PageImpl<>(List.of(os));
@@ -371,6 +376,7 @@ class OrdemServicoUseCaseImplTest {
     @DisplayName("Deve processar abandono técnico via agendamento")
     void deveProcessarAbandonoTecnico() {
         OrdemServico os = mock(OrdemServico.class);
+        when(os.getIdOs()).thenReturn(UUID.randomUUID());
         when(os.getStatusOS()).thenReturn(StatusOS.AGUARDANDO_APROVACAO);
 
         Page<OrdemServico> pagina = new PageImpl<>(List.of(os));
