@@ -1,0 +1,44 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: autoflow
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  namespaceSelector:
+    matchNames:
+      - autoflow-local
+  selector:
+    matchLabels:
+      app: autoflow
+  endpoints:
+    - port: http
+      path: /actuator/prometheus
+      interval: 30s
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: autoflow-ordem-servico-alerts
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: autoflow.ordens-servico
+      rules:
+        - alert: AutoflowOrdemServicoApi5xx
+          expr: sum(increase(http_server_requests_seconds_count{uri=~"/ordens-servico.*", status=~"5.."}[5m])) > 0
+          labels:
+            severity: warning
+          annotations:
+            summary: Falha inesperada na API de Ordens de Serviço
+            description: A API de Ordens de Serviço registrou uma ou mais respostas HTTP 5xx nos últimos cinco minutos.
+        - alert: AutoflowOrdemServicoTarefaAgendadaFalhou
+          expr: sum(increase(autoflow_ordem_servico_processing_failure_total[5m])) > 0
+          labels:
+            severity: warning
+          annotations:
+            summary: Falha em tarefa agendada de Ordem de Serviço
+            description: Uma tarefa agendada de Ordem de Serviço falhou nos últimos cinco minutos.

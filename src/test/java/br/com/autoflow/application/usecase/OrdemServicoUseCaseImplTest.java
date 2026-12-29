@@ -393,4 +393,40 @@ class OrdemServicoUseCaseImplTest {
         assertDoesNotThrow(() -> service.processarAbandonoTecnico());
         verify(repository).save(os);
     }
+
+    @Test
+    @DisplayName("Deve registrar e propagar falha no cancelamento automático")
+    void deveRegistrarFalhaNoCancelamentoAutomatico() {
+        RuntimeException failure = new IllegalStateException("Falha de teste");
+        when(repository.findByStatusOS(eq(StatusOS.AGUARDANDO_APROVACAO), any(Pageable.class)))
+                .thenThrow(failure);
+
+        RuntimeException thrown = assertThrows(
+                RuntimeException.class,
+                () -> service.processarCancelamentosAutomaticos()
+        );
+
+        assertSame(failure, thrown);
+        verify(ordemServicoMetrics).falhaTarefaAgendada(
+                OrdemServicoMetrics.TarefaAgendada.CANCELAMENTO_AUTOMATICO
+        );
+    }
+
+    @Test
+    @DisplayName("Deve registrar e propagar falha no abandono técnico")
+    void deveRegistrarFalhaNoAbandonoTecnico() {
+        RuntimeException failure = new IllegalStateException("Falha de teste");
+        when(repository.findByStatusOS(eq(StatusOS.AGUARDANDO_APROVACAO), any(Pageable.class)))
+                .thenThrow(failure);
+
+        RuntimeException thrown = assertThrows(
+                RuntimeException.class,
+                () -> service.processarAbandonoTecnico()
+        );
+
+        assertSame(failure, thrown);
+        verify(ordemServicoMetrics).falhaTarefaAgendada(
+                OrdemServicoMetrics.TarefaAgendada.ABANDONO_TECNICO
+        );
+    }
 }

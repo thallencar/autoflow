@@ -14,10 +14,12 @@ import br.com.autoflow.domain.exception.RegraNegocioException;
 import br.com.autoflow.domain.exception.EntidadeNaoEncontradaException;
 import br.com.autoflow.adapters.outbound.observability.OrdemServicoLogContext;
 import br.com.autoflow.adapters.outbound.observability.OrdemServicoMetrics;
+import br.com.autoflow.adapters.outbound.observability.OrdemServicoMetrics.TarefaAgendada;
 
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -185,6 +187,13 @@ public class OrdemServicoUseCaseImpl implements AtualizarOrdemServicoUseCase,
     @Scheduled(cron = "0 0 8 * * *")
     @Transactional
     public void processarCancelamentosAutomaticos() {
+        observarFalhaTarefaAgendada(
+                TarefaAgendada.CANCELAMENTO_AUTOMATICO,
+                this::processarCancelamentosPendentes
+        );
+    }
+
+    private void processarCancelamentosPendentes() {
         List<OrdemServico> ordensPendentes = repository.findByStatusOS(StatusOS.AGUARDANDO_APROVACAO, Pageable.unpaged()).getContent();
 
         for (OrdemServico os : ordensPendentes) {
@@ -209,6 +218,13 @@ public class OrdemServicoUseCaseImpl implements AtualizarOrdemServicoUseCase,
     @Scheduled(cron = "0 0 9 * * *")
     @Transactional
     public void processarAbandonoTecnico() {
+        observarFalhaTarefaAgendada(
+                TarefaAgendada.ABANDONO_TECNICO,
+                this::processarOrdensAbandonadas
+        );
+    }
+
+    private void processarOrdensAbandonadas() {
         List<OrdemServico> ordensPendentes = repository.findByStatusOS(StatusOS.AGUARDANDO_APROVACAO, Pageable.unpaged()).getContent();
 
         for (OrdemServico os : ordensPendentes) {
@@ -227,6 +243,26 @@ public class OrdemServicoUseCaseImpl implements AtualizarOrdemServicoUseCase,
                 }
                 ordemServicoMetrics.statusAlterado(statusAntigo, os.getStatusOS());
             }
+        }
+    }
+
+    private void observarFalhaTarefaAgendada(TarefaAgendada tarefa, Runnable processamento) {
+        try {
+            processamento.run();
+        } catch (RuntimeException failure) {
+            String contextoAnterior = MDC.get("tarefa_agendada");
+            MDC.put("tarefa_agendada", tarefa.tag());
+            try {
+                ordemServicoMetrics.falhaTarefaAgendada(tarefa);
+                log.error("ordem_servico_tarefa_agendada_falhou", failure);
+            } finally {
+                if (contextoAnterior == null) {
+                    MDC.remove("tarefa_agendada");
+                } else {
+                    MDC.put("tarefa_agendada", contextoAnterior);
+                }
+            }
+            throw failure;
         }
     }
 

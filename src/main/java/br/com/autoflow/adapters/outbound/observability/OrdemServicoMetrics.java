@@ -16,10 +16,39 @@ import java.util.List;
 @Component
 public class OrdemServicoMetrics {
 
+    public enum TarefaAgendada {
+        CANCELAMENTO_AUTOMATICO("cancelamento_automatico"),
+        ABANDONO_TECNICO("abandono_tecnico");
+
+        private final String tag;
+
+        TarefaAgendada(String tag) {
+            this.tag = tag;
+        }
+
+        public String tag() {
+            return tag;
+        }
+    }
+
     private final MeterRegistry registry;
+    private final Counter ordensCriadas;
+    private final Counter falhasCancelamentoAutomatico;
+    private final Counter falhasAbandonoTecnico;
 
     public OrdemServicoMetrics(MeterRegistry registry, OrdemServicoRepositoryPort repository) {
         this.registry = registry;
+        this.ordensCriadas = Counter.builder("autoflow.ordem_servico.created")
+                .description("Ordens de serviço criadas com sucesso")
+                .register(registry);
+        this.falhasCancelamentoAutomatico = falhaTarefaAgendada(
+                registry,
+                TarefaAgendada.CANCELAMENTO_AUTOMATICO
+        );
+        this.falhasAbandonoTecnico = falhaTarefaAgendada(
+                registry,
+                TarefaAgendada.ABANDONO_TECNICO
+        );
 
         registry.gauge(
                 "autoflow.ordem_servico.active",
@@ -31,7 +60,14 @@ public class OrdemServicoMetrics {
     }
 
     public void ordemCriada() {
-        counter("autoflow.ordem_servico.created").increment();
+        ordensCriadas.increment();
+    }
+
+    public void falhaTarefaAgendada(TarefaAgendada tarefa) {
+        switch (tarefa) {
+            case CANCELAMENTO_AUTOMATICO -> falhasCancelamentoAutomatico.increment();
+            case ABANDONO_TECNICO -> falhasAbandonoTecnico.increment();
+        }
     }
 
     public void ordemCancelada(String motivo) {
@@ -110,7 +146,10 @@ public class OrdemServicoMetrics {
         }
     }
 
-    private Counter counter(String name) {
-        return registry.counter(name);
+    private Counter falhaTarefaAgendada(MeterRegistry registry, TarefaAgendada tarefa) {
+        return Counter.builder("autoflow.ordem_servico.processing.failure")
+                .description("Falhas em tarefas agendadas de ordens de serviço")
+                .tag("processo", tarefa.tag())
+                .register(registry);
     }
 }
